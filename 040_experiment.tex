@@ -1,13 +1,100 @@
 % !TeX spellcheck = ru_RU
 % !TEX root = vkr.tex
-% Краткое продолжение раздела результатов, без новой главы.
+\section{Пространство признаков и конвейер экспериментальных данных}
+\label{sec:experiment}
 
-Дополнительно проведено пилотное обучение на 88\,000 выборок восьми
-семейств. Добавление к статистикам отдельных калиброванных признаков
-не улучшило точность первого места на validation; критические значения
-не прошли отбор признаков. Итоговая тестовая часть не использовалась.
+\subsection{Вектор признаков, коды статусов и препроцессоры кодирования}
 
-Далее планируется подключить банки через Experiment к Expert, завершить
-отображение контекста проверок и выполнить сквозное сравнение качества
-и времени анализа. До декабря ожидаются расширенный конвейер для
-выбранных процедур и первый контролируемый сравнительный эксперимент.
+В Задаче~2 сформирован вектор из \textbf{386~признаков} (\texttt{FeatureVector}): 5~описательных
+статистик (\texttt{sample\_size}~$n$, \texttt{skew}, \texttt{kurtosis},
+$\texttt{relative\_iqr} = (Q_{0.75} - Q_{0.25})/\hat{\sigma}$ и энтропия гистограммы
+\texttt{entropy}) и 381~статистика \texttt{<distribution>\_\_<short\_code>} (величины
+\texttt{min}, \texttt{max}, \texttt{mean}, \texttt{std} хранятся только в \texttt{AnalysisResult}
+для отчётов). Каждому признаку сопоставлен код статуса $s_{ij} \in \{0, 1, 2\}$:
+\texttt{0}~(\texttt{ok}) --- конечное значение; \texttt{1}~(\texttt{inapplicable}) --- выборка вне
+носителя семейства; \texttt{2}~(\texttt{failed}) --- сбой \texttt{fit} или нечисловой результат,
+что отделяет информативный отсев по носителю от вычислительного сбоя.
+
+В \texttt{feature\_preprocessors.py} реализованы три препроцессора, обучаемые только на
+допустимых наблюдениях $\mathcal{I}_j = \{i \in \mathrm{train} : s_{ij} = 0 \land |X_{ij}| < \infty\}$
+(где $\mathcal{V} = \{(i, j) : s_{ij} = 0 \land |X_{ij}| < \infty\}$):
+\begin{enumerate}
+    \item \textbf{\texttt{raw}} --- оставляет $X_{ij}$ при $(i, j) \in \mathcal{V}$, иначе ставит
+    $\mathrm{NaN}$ (\texttt{flat\_rf}, \texttt{hgb}, \texttt{catboost}) либо медиану
+    $m_j = \operatorname{median}_{i \in \mathcal{I}_j} X_{ij}$ (\texttt{sgd\_logloss}, \texttt{mlp}).
+    \item \textbf{\texttt{empirical\_cdf}} --- отображает признак в $[0, 1]$ интерполяцией ЭФР по
+    1001~квантилю $q_{j,r}$ ($p_r = r/1000$, $r = 0, \dots, 1000$) на $\mathcal{I}_j$ как
+    $\tilde{X}_{ij} = \frac{1}{2}\bigl(\hat{F}_j^-(X_{ij}) + \hat{F}_j^+(X_{ij})\bigr)$ с учётом
+    совпадающих квантилей (пропуски переходят в $\mathrm{NaN}$ или~$0.5$).
+    \item \textbf{\texttt{robust\_scaled\_mask}} --- масштабирует по медиане $m_j$ и
+    $\sigma_j = \mathrm{IQR}_j$ (резерв: $\mathrm{std}_j$ или~$1$ при $\mathrm{IQR}_j \le 10^{-12}$)
+    со сжатием хвостов и конкатенацией двух бинарных масок ($3 \times 386 = 1158$ столбцов):
+    \begin{align*}
+        z_{ij} &= \begin{cases}
+            \operatorname{arcsinh}\!\bigl((X_{ij} - m_j)/\sigma_j\bigr), & (i, j) \in \mathcal{V}, \\
+            0, & (i, j) \notin \mathcal{V},
+        \end{cases} \\
+        M^{\mathrm{inapp}}_{ij} &= \mathbb{I}[s_{ij} = 1], \qquad
+        M^{\mathrm{fail}}_{ij} = \mathbb{I}\bigl[s_{ij} = 2 \lor (|X_{ij}| = \infty \land s_{ij} \neq 1)\bigr].
+    \end{align*}
+\end{enumerate}
+
+Контракт плоских табличных моделей реализует протокол \texttt{ExpertClassifier} и сопровождается
+атомарными JSON-манифестами (\texttt{.manifest.json}) с SHA-256 модели, Git-коммитом
+\texttt{pysatl-criterion}, версиями библиотек, хешем схемы признаков, способом кодирования и
+флагом поддержки дообучения.
+
+\subsection{Воспроизводимый конвейер данных и протокол Задачи 3}
+
+Конвейер данных (рис.~\ref{fig:pipeline}) задаётся настраиваемой сеткой
+\texttt{generation\_grid.json} по 14~семействам, объёмам выборки и параметрам (в базовой
+конфигурации --- 5~значений~$n$ и 20\% подвыборки $\mathrm{Uniform}(0, 1)$). Скрипт
+\texttt{generate\_experiment\_configs.py} формирует запуски \texttt{pysatl-experiment}
+(SQLite + \texttt{zstd}), а \texttt{build\_feature\_dataset.py} в многопроцессном режиме
+(один поток BLAS/OpenMP/Numba на процесс) собирает фрагменты данных в \texttt{dataset.parquet}
+с сохранением \texttt{sample\_seed}, параметров и SHA-256. Ячейки делятся как $70\% / 15\% / 15\%$
+на \texttt{train}/\texttt{val}/\texttt{outer\_test}; отдельно строится контрольный срез со
+сдвигом параметров \texttt{shift\_test}: внеобучающие объёмы выборки и смещённые диапазоны
+параметров формы для 4~семейств (\texttt{Student}, \texttt{Gamma}, \texttt{Weibull}, \texttt{Beta}),
+а также сдвиги локации на $\mathbb{R}_+$, масштабирование и аффинный перенос \texttt{Beta}.
+
+\begin{figure}[H]
+\vspace{6pt}
+\centering
+\resizebox{0.96\textwidth}{!}{%
+\begin{tikzpicture}[
+    node distance=0.20cm and 0.22cm,
+    box/.style={
+        rectangle, rounded corners=2.5pt, draw=black!75, fill=black!4,
+        align=center, font=\scriptsize, minimum height=0.72cm, inner sep=3.2pt
+    },
+    hl/.style={box, draw=red!65!black, fill=red!6, line width=0.75pt},
+    arr/.style={-{Stealth[length=1.8mm]}, thick, draw=black!75}
+]
+    \node[box] (grid) {\textbf{\texttt{generation\_grid.json}}\\{\tiny 14 семейств + сдвиг}};
+    \node[box, right=of grid] (cfg) {\textbf{Генератор конфигураций}\\{\tiny \texttt{generate\_experiment\_configs}}};
+    \node[box, right=of cfg] (exp) {\textbf{\texttt{pysatl-experiment}}\\{\tiny SQLite + \texttt{zstd}}};
+    \node[hl, right=of exp] (build) {\textbf{\texttt{build\_feature\_dataset.py}}\\{\tiny многопроцессная сборка $\to$ \texttt{Parquet}}};
+    \node[hl, right=of build] (train) {\textbf{\texttt{train\_tabular\_experiment}}\\{\tiny модели + калибровка}};
+
+    \draw[arr] (grid) -- (cfg);
+    \draw[arr] (cfg) -- (exp);
+    \draw[arr] (exp) -- (build);
+    \draw[arr] (build) -- (train);
+\end{tikzpicture}%
+}
+\caption{Воспроизводимый конвейер генерации выборок, сборки \texttt{Parquet} и обучения моделей}
+\label{fig:pipeline}
+\vspace{6pt}
+\end{figure}
+
+Скрипт \texttt{train\_tabular\_experiment.py} протестирован (масштабное обучение Задачи~3
+начнётся после утверждения финального состава моделей). Сравниваются 5~моделей (\texttt{flat\_rf},
+\texttt{hgb}, \texttt{catboost}~\cite{catboost2018}, \texttt{sgd\_logloss}, \texttt{mlp}) и прежний
+иерархический RF: 4~модели кроме \texttt{flat\_rf} поддерживают дообучение на \emph{известных
+классах} при неизменной схеме признаков, а добавление семейств или критериев требует полного
+переобучения (Задача~4). Температурная калибровка оценок~\cite{guo2017} подбирает скаляр
+$T \in [0.05, 20.0]$ по минимуму \texttt{val\_log\_loss}:
+$p_k^{(T)}(x) \propto \exp(\ln \hat{p}_k(x) / T)$, сохраняя рейтинг. Метрики: \texttt{Top-1},
+\texttt{Top-3}, \texttt{Macro-F1}, \texttt{MRR}, средний ранг, \texttt{Log-Loss}, \texttt{Brier},
+\texttt{ECE}, время обучения и предсказания и размер модели.

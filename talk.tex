@@ -5,250 +5,554 @@
 
 \documentclass
   [ russian
-  , aspectratio=1610 % Для защит онлайн лучше использовать разрешение не 4х3
+  , aspectratio=1610
   ] {beamer}
 
-
 \input{preamble.tex}
-\makeatletter
+\usepackage{array}
+\usetikzlibrary{arrows.meta}
 
+\makeatletter
 \input{pretitle.tex}
 \input{title.tex}
 
 \newcommand{\academicGroup}{\my@title@group@ru}
 \newcommand{\advisorChair}{\my@title@chair@ru}
-% То, что в квадратных скобках, отображается внизу по центру каждого слайда.
-\title[Короткое название]{\my@title@title@ru}
-% То, что в квадратных скобках, отображается в левом нижнем углу.
-\author[\my@title@author@ru]{\my@title@author@ru, группа \academicGroup}
+\title[PySATL-expert]{PySATL-expert: Рекомендательная система\\распознавания распределений}
+\author[Е.~С.~Крымцев]{\my@title@author@ru, группа~\academicGroup}
 \institute[СПбГУ]{}
-\date[9 сентября 2024 г.]{}
+\date[Декабрь 2026]{}
 \newcommand{\supervisor}{\my@title@supervisor@ru}
 \newcommand{\supervisorPosition}{\my@title@supervisorPosition@ru}
 \newcommand{\consultant}{\my@title@consultant@ru}
 \newcommand{\consultantPosition}{\my@title@consultantPosition@ru}
-\newcommand{\reviewer}{\my@title@reviewer@ru}
-\newcommand{\reviewerPosition}{\my@title@reviewerPosition@ru}
-\newcommand{\defenseYear}{\my@title@year@ru}
-
 \makeatother
+
 \begin{document}
+
+% =====================================================================
+% Слайд 1: Титульный
+% =====================================================================
 {
 \setbeamertemplate{footline}{}
-
 \begin{frame}
-    \vspace{15pt}
+    \vspace{10pt}
     \begin{center}
-        \begin{tabular}{c}
-            \scriptsize{Санкт-Петербургский государственный университет} \\
-            \scriptsize{\advisorChair}
-        \end{tabular}
+        {\scriptsize Санкт-Петербургский государственный университет}\\
+        {\scriptsize \advisorChair}
+        \vspace{-4pt}
         \titlepage
     \end{center}
 
-    \btVFill
+    \vfill
 
     {\scriptsize
-        % У научного руководителя должна быть указана научная степень
-        \textbf{Научный руководитель:}  \supervisorPosition~\supervisor \\
-        % Консультанта может и не быть. Должна быть указана должность или ученая степень
-        \textbf{Консультант:}  \consultantPosition~\consultant \\
-        % Для учебной практики не обязателен. Должна быть указана должность или ученая степень
-        \textbf{Рецензент:} \reviewerPosition~\reviewer \\
-        % TODO: добавить условие на включение рецензента в зависимости от вида отчета
+        \textbf{Научный руководитель:} \supervisorPosition~\supervisor\\[2pt]
+        \textbf{Консультант:} \consultantPosition~\consultant
     }
-    \makeatother
+
+    \vspace{8pt}
     \begin{center}
-        \vspace{5pt}
-        \scriptsize{Санкт-Петербург\\ \defenseYear}
+        {\scriptsize Санкт-Петербург\\2026}
     \end{center}
 \end{frame}
 }
 
-\begin{frame}{Введение}
+% =====================================================================
+% Слайд 2: Введение и актуальность
+% =====================================================================
+\begin{frame}{Введение и актуальность}
     \begin{itemize}
-        \item Краткий обзор тематики работы (как вариант~--- устно, пока показывается титульный слайд)
-        \item Не нужно определять общеизвестные понятия
-        \item Применимость/полезность данной работы, обоснование выбора именно этой темы
-        \item Если тема похожа на темы других работ (в том числе прошлых лет), надо явно описать разницу
+        \setlength{\itemsep}{6pt}
+        \item При моделировании и~анализе данных часто требуется по одномерной выборке определить семейство вероятностного распределения~--- например, для сетевого трафика, промышленной телеметрии и~финансовых рисков
+        \item Такая же подзадача возникает в~смежных модулях библиотеки PySATL:
+        \begin{itemize}
+            \setlength{\itemsep}{2pt}
+            \small
+            \item \texttt{pysatl-cpd} (поиск разладки)~--- выбор семейства на сегменте временного ряда для статистических детекторов;
+            \item \texttt{pysatl-mpest} (оценивание смесей)~--- выдвижение гипотезы о~наборе семейств-компонент до оценки параметров и~весов смеси
+        \end{itemize}
+        \item Классический перебор требует для каждого кандидата оценить параметры и~вычислить критерии согласия~--- при массовом анализе это слишком дорого именно из-за оценки параметров
+        \item Рекомендательная система \texttt{PySATL-expert} решает задачу иначе: ранжирует семейства-кандидаты с~сокращением (а~по возможности~--- исключением) оценивания параметров
     \end{itemize}
 \end{frame}
 
-\begin{frame}
-    \frametitle{Существующие решения (инструменты, подходы, алгоритмы)}
-    \begin{itemize}
-        \item Перечислить инструменты/подходы, применяемые в области
-        \item Указать их преимущества и недостатки (критика существующих решений/подходов)
-    \end{itemize}
+% =====================================================================
+% Слайд 3: Существующие решения и ограничения
+% =====================================================================
+\begin{frame}{Существующие решения и ограничения}
+    \scriptsize
+    \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.21\textwidth}>{\raggedright\arraybackslash}p{0.29\textwidth}>{\raggedright\arraybackslash}p{0.44\textwidth}@{}}
+        \toprule
+        \textbf{Решение} & \textbf{Возможности} & \textbf{Ограничения} \\
+        \midrule
+        \texttt{fitdistrplus} (R) &
+        Подгонка параметров, графики и~таблица критериев &
+        Пакет для R; кандидаты задаются вручную, параметры оцениваются для каждого, выбор ручной по нескольким универсальным тестам \\
+        \addlinespace[4pt]
+        \texttt{Phitter} (Python) &
+        Автоперебор распределений и~сортировка кандидатов &
+        Оценивает параметры всех кандидатов (дорого при массовом анализе) и~ранжирует по одному универсальному тесту ($\chi^2$/KS/AD) \\
+        \addlinespace[4pt]
+        \texttt{SciPy} (\texttt{goodness\_of\_fit}) &
+        Проверка согласия через параметрический бутстрэп &
+        Высокие вычислительные затраты; проверка одной гипотезы вместо выбора среди множества семейств \\
+        \addlinespace[4pt]
+        Классификация по~KDE (NIST) &
+        Классификация по ядерной оценке плотности без полного перебора &
+        Опирается только на аппроксимацию плотности (зависимость от ширины окна KDE); не использует критерии согласия и~не выдаёт статистическую диагностику \\
+        \addlinespace[4pt]
+        Прежний прототип \texttt{PySATL-expert} &
+        Интеграция с~\texttt{pysatl-criterion}, иерархический RF на 8~семействах &
+        Жёсткая связка с~одной моделью; нельзя настроить анализ и~обновлять модель при добавлении семейств и~критериев \\
+        \bottomrule
+    \end{tabular}
 
+    \vspace{5pt}
+    {\footnotesize
+    \textbf{Вывод:} ни один инструмент не совмещает сокращение оценки параметров, опору на расширяемый каталог критериев согласия и~обновление ML-моделей при росте каталога.
+    }
 \end{frame}
 
-\begin{frame}
-    \frametitle{Существующие решения}
-    Возможно, предметная область сложна и потребуется больше одного слайда, но затягивать введение не стоит. Постарайтесь уложиться в 1--2 слайда
+% =====================================================================
+% Слайд 4: Цель и задачи работы
+% =====================================================================
+\begin{frame}{Цель и задачи работы}
+    \small
+    \textbf{Цель:} развить рекомендательную систему \texttt{PySATL-expert} для выбора вероятностного распределения по одномерной выборке, обеспечив настраиваемый статистический анализ, обучение, дообучение и~переобучение моделей при расширении каталога.
+
+    \vspace{5pt}
+    \textbf{Задачи:}
+    \begin{enumerate}
+        \setlength{\itemsep}{4pt}
+        \item Развить архитектуру \texttt{PySATL-expert}: отделить настраиваемый анализ от метода рекомендаций, обеспечить расширяемость по семействам, критериям и~моделям \textcolor{black!60}{\footnotesize(выполнено)}
+        \item Сформировать пространство признаков и~конвейер данных: преобразовать статистики критериев с~учётом режимов параметров, неприменимости и~сбоев, обеспечить воспроизводимую генерацию выборок \textcolor{black!60}{\footnotesize(выполнено)}
+        \item Обучить разнотипные ML-модели на семействах из \texttt{pysatl-criterion}: настроить калибровку оценок и~интегрировать модели в~\texttt{PySATL-expert} \textcolor{black!60}{\footnotesize(конвейер готов, запуск~--- далее)}
+        \item Разработать и~внедрить инфраструктуру автоматизированного дообучения и~переобучения моделей при добавлении новых семейств и~критериев
+        \item Провести экспериментальное исследование и~апробацию: сравнить модели и~кодирование признаков, оценить отбор быстрых критериев, дообучение и~устойчивость к~сдвигу параметров, выполнить апробацию в~смежных модулях PySATL
+    \end{enumerate}
+\end{frame}
+
+% =====================================================================
+% Слайд 5: Задача 1 — Новая архитектура PySATL-expert
+% =====================================================================
+\begin{frame}{Задача 1: Новая архитектура \texttt{PySATL-expert}}
+    \begin{center}
+    \begin{tikzpicture}[
+        node distance=0.72cm and 0.36cm,
+        box/.style={
+            rectangle, rounded corners=3pt, draw=black!75, fill=black!4,
+            align=center, font=\footnotesize, minimum height=0.92cm, inner sep=4.5pt
+        },
+        core/.style={
+            box, draw=red!65!black, fill=red!6, line width=0.9pt
+        },
+        arr/.style={-{Stealth[length=2.2mm]}, thick, draw=black!75}
+    ]
+        \node[box] (sample) {Выборка\\{\scriptsize валидация}};
+        \node[box, right=of sample] (fit) {Отсев по носителю\\и~\texttt{fit}};
+        \node[box, right=of fit] (proc) {Критерии\\и~адаптеры};
+        \node[core, right=of proc] (ar) {\textbf{\texttt{AnalysisResult}}\\параметры, статистики,\\статусы проверок};
+
+        \node[box, below=0.68cm of fit, xshift=-0.15cm] (method) {\texttt{RecommendationMethod}\\{\scriptsize препроцессор + модель}};
+        \node[core, right=0.48cm of method] (rr) {\textbf{\texttt{RecommendationResult}}\\рейтинг, оценки, детали проверок};
+        \node[box, right=0.48cm of rr] (rep) {Отчёт\\{\scriptsize текст, PDF, графики}};
+
+        \draw[arr] (sample) -- (fit);
+        \draw[arr] (fit) -- (proc);
+        \draw[arr] (proc) -- (ar);
+        \draw[arr] (ar.south) -- ++(0,-0.28) -| (method.north);
+        \draw[arr] (method) -- (rr);
+        \draw[arr] (rr) -- (rep);
+    \end{tikzpicture}
+    \end{center}
+
+    \vspace{2pt}
+    \small
     \begin{itemize}
-        \item Выводы
-              \begin{itemize}
-                  \item Подвести итог
-                  \item Указать недостатки существующих подходов, на борьбу с которыми
-                        направленна данная работа
-                  \item Чётко сформулировать существующую проблему, которая будет решаться в данной работе
-              \end{itemize}
+        \setlength{\itemsep}{3pt}
+        \item \textbf{Разделение этапов:} расчёт статистик отделён от метода рекомендаций~--- пользователь может настраивать состав проверок без переобучения модели
+        \item \textbf{Единый адаптер \texttt{ProcedureAdapter}:} инкапсулирует вызов критериев из \texttt{pysatl-criterion}, проверку условий применимости и~фиксацию сбоев
+        \item \textbf{Расширяемый выходной контракт:} \texttt{RecommendationResult} возвращает рейтинг, оценки параметров и~диагностику проверок и~допускает расширение (в~перспективе~--- наборы компонент смесей)
+        \item \textbf{Единый интерфейс:} старый монолитный конвейер заменён каноническим потоком в~API, CLI и~генераторе отчётов
     \end{itemize}
 \end{frame}
 
-% Обязательный слайд: четкая формулировка цели данной работы и постановка задачи
-% Описание выносимых на защиту результатов, процесса или особенностей их достижения и т.д.
-\begin{frame}
-    \frametitle{Постановка задачи}
-    \textbf{Целью} работы является решение какой-то проблемы %озвученной выше
-    \vspace{1em}
+% =====================================================================
+% Слайд 6: Задача 1 — UML-диаграмма классов и протоколов
+% =====================================================================
+\begin{frame}{Задача 1: UML-диаграмма классов и протоколов}
+    \vspace{-2pt}
+    \begin{center}
+    \resizebox{0.98\textwidth}{!}{%
+    \begin{tikzpicture}[
+        umlclass/.style={
+            rectangle split, rectangle split parts=2,
+            draw=black!80, fill=black!3, rounded corners=2pt,
+            font=\scriptsize, align=left, inner sep=3.5pt, line width=0.6pt
+        },
+        umlproto/.style={
+            umlclass, draw=red!65!black, fill=red!5, line width=0.75pt
+        },
+        umldata/.style={
+            umlclass, draw=blue!60!black, fill=blue!4, line width=0.75pt
+        },
+        assoc/.style={-{Stealth[length=2.1mm]}, thick, draw=black!75},
+        aggr/.style={{Diamond[open, length=2.4mm, width=1.8mm]}-{Stealth[length=2.0mm]}, thick, draw=black!75},
+        dep/.style={-{Stealth[length=2.0mm]}, dashed, thick, draw=black!75},
+        impl/.style={-{Triangle[open, length=2.4mm, width=2.2mm]}, dashed, thick, draw=black!75},
+        lbl/.style={font=\tiny, text=black!75, fill=white, inner sep=1pt},
+        mult/.style={font=\tiny, text=black!70}
+    ]
+        % Row 1: Analysis orchestration & extension points
+        \node[umlproto] (dist) at (-0.6, 6.0) {
+            \textbf{$\ll$ABC$\gg$ AbstractDistribution}
+            \nodepart{second}
+            \texttt{+ support: tuple}\\
+            \texttt{+ fit(sample), pdf(), cdf()}
+        };
+        \node[umlclass] (pipe) at (5.6, 6.0) {
+            \textbf{DistributionPipeline}
+            \nodepart{second}
+            \texttt{+ analyze\_catalog()}\\
+            \texttt{+ analyze\_procedures()}\\
+            \texttt{+ recommend()}
+        };
+        \node[umlproto] (padapt) at (11.7, 6.0) {
+            \textbf{$\ll$Protocol$\gg$ ProcedureAdapter}
+            \nodepart{second}
+            \texttt{+ evaluate(sample, request)}\\
+            \texttt{  -> ProcedureResult}
+        };
 
-    \textbf{Задачи}:
-    \begin{itemize}
-        \item Выбрать алгоритм, подход, метод %основываясь на проведённом анализе проблемы, области, существующих решений
-        \item Разработать алгоритм, делающий то-то с тем-то
-        \item Доказать корректность алгоритма
-        \item Реализовать предложенный алгоритм
-        \item Провести экспериментальное исследование предложенной реализации
-    \end{itemize}
+        % Row 2: Data contract, Recommendation protocol, concrete adapters
+        \node[umldata] (ares) at (-0.6, 3.8) {
+            \textbf{$\ll$dataclass$\gg$ AnalysisResult}
+            \nodepart{second}
+            \texttt{+ sample\_stats, parameters}\\
+            \texttt{+ procedure\_results, failures}
+        };
+        \node[umlproto] (rmeth) at (5.6, 3.8) {
+            \textbf{$\ll$Protocol$\gg$ RecommendationMethod}
+            \nodepart{second}
+            \texttt{+ predict(sample, analysis)}
+        };
+        \node[umlclass] (cadapt) at (10.4, 3.8) {
+            \textbf{CriterionAdapter}
+            \nodepart{second}
+            \texttt{+ evaluate(...)}\\
+            {\tiny \texttt{pysatl\_criterion}}
+        };
+        \node[umlclass] (sadapt) at (13.3, 3.8) {
+            \textbf{ScipyShapiroAdapter}
+            \nodepart{second}
+            \texttt{+ evaluate(...)}\\
+            {\tiny \texttt{scipy.stats}}
+        };
+
+        % Row 3: Output contract, MLStrategy, ExpertClassifier protocol
+        \node[umldata] (rres) at (-0.6, 1.7) {
+            \textbf{$\ll$dataclass$\gg$ RecommendationResult}
+            \nodepart{second}
+            \texttt{+ analysis: AnalysisResult}\\
+            \texttt{+ prediction, error, diagnostics}
+        };
+        \node[umlclass] (mlstrat) at (5.6, 1.7) {
+            \textbf{MLStrategy}
+            \nodepart{second}
+            \texttt{+ required\_features: frozenset}\\
+            \texttt{+ predict(sample, analysis)}
+        };
+        \node[umlproto] (eclf) at (11.7, 1.7) {
+            \textbf{$\ll$Protocol$\gg$ ExpertClassifier}
+            \nodepart{second}
+            \texttt{+ required\_features: frozenset}\\
+            \texttt{+ predict\_proba(), partial\_fit()}
+        };
+
+        % Row 4: Concrete baseline model
+        \node[umlclass] (hierm) at (11.7, -0.2) {
+            \textbf{HierarchicalExpertModel}
+            \nodepart{second}
+            \texttt{+ select\_features(), fit\_selected()}\\
+            \texttt{+ predict\_proba(), partial\_fit()}
+        };
+
+        % Associations: Row 1
+        \draw[assoc] (pipe.west) -- (dist.east)
+            node[mult, near end, above=1pt] {1..*};
+        \draw[assoc] (pipe.east) -- (padapt.west)
+            node[mult, near end, above=1pt] {0..*};
+
+        % Realization: Adapters -> ProcedureAdapter
+        \draw[impl] (cadapt.north) -- ++(0, 0.35) -| ([xshift=-0.6cm]padapt.south);
+        \draw[impl] (sadapt.north) -- ++(0, 0.35) -| ([xshift=0.6cm]padapt.south);
+
+        % Dependency & Association: Pipeline -> AnalysisResult & RecommendationMethod
+        \draw[dep] ([xshift=-1.0cm]pipe.south) -- ++(0, -0.35) -| (ares.north)
+            node[lbl, pos=0.25] {$\ll$creates$\gg$};
+        \draw[assoc] (pipe.south) -- (rmeth.north)
+            node[mult, near end, right=1pt] {0..1};
+
+        % RecommendationMethod -> AnalysisResult, MLStrategy -> RecommendationMethod & Result
+        \draw[dep] (rmeth.west) -- (ares.east)
+            node[lbl, midway, above=1pt] {$\ll$uses$\gg$};
+        \draw[impl] (mlstrat.north) -- (rmeth.south);
+        \draw[dep] (mlstrat.west) -- (rres.east)
+            node[lbl, midway, above=1pt] {$\ll$returns$\gg$};
+
+        % Aggregation: MLStrategy -> ExpertClassifier
+        \draw[aggr] (mlstrat.east) -- (eclf.west)
+            node[mult, near end, above=1pt] {1};
+
+        % Realization: HierarchicalExpertModel -> ExpertClassifier
+        \draw[impl] (hierm.north) -- (eclf.south);
+    \end{tikzpicture}%
+    }
+    \end{center}
+
+    \vspace{-2pt}
+    \begin{center}
+    {\scriptsize
+    \textcolor{red!65!black}{\textbf{Красные}}~--- протоколы и~ABC;\quad
+    \textcolor{blue!60!black}{\textbf{синие}}~--- контракты данных;\quad
+    \texttt{--$\triangleright$} реализация,\quad
+    \texttt{$\diamond\!\to$} агрегация,\quad
+    \texttt{-->} зависимость.
+    }
+    \end{center}
 \end{frame}
 
-%Идеально, если есть по одному слайду на каждую поставленную задачу
-
-\begin{frame}
-    \frametitle{Алгоритм ABC\footnote{Результаты и обоснования выбора пути достижения цели}}
-    За основу решения взят алгоритм ABC
-    \begin{itemize}
-        \item Почему именно он, а не другие
-        \item Ключевые особенности выбранного алгоритма, важные для решения поставленных задач
-    \end{itemize}
-\end{frame}
-
-% TODO(Kakadu): lstlisting will be better
-\defverbatim[colored]{\CodeExample}{
-    \begin{Verbatim}[commandchars=\\\{\}]
-        \textcolor{blue}{string} res = \textcolor{orange}{""};
-        \textcolor{blue}{for}(i = 0; i < l; i++) \{
-        res = \textcolor{orange}{"()"} + res;
-        \}
-    \end{Verbatim}
-}
-
-\begin{frame}%[fragile]
-    \frametitle{Новый алгоритм}
-    \framesubtitle{Иллюстративные возможности: таблицы, картинки, код}
-    % Задается ширина столбцов
+% =====================================================================
+% Слайд 7: Задача 1 — Расширенная база семейств и критериев
+% =====================================================================
+\begin{frame}{Задача 1: Расширенная база семейств и критериев}
     \begin{columns}[T]
-        \begin{column}[t]{.4\textwidth}
-            \begin{minipage}{2in} \CodeExample         \end{minipage}
-            Аппроксимация:\\
-            \includegraphics[width=2.5cm]{figures/in3.pdf}
-
-            Грамматика:
-            {\begin{align*}
-                start& & &\Coloneq & &s \\
-                s & & &\Coloneq & &\mbox{\texttt{LBR }} s \mbox{\texttt{ RBR }} s \\
-                s & & &\Coloneq & &\varepsilon
-            \end{align*}}
+        \begin{column}{0.51\textwidth}
+            {\small\textbf{Каталог \texttt{pysatl-criterion} в~\texttt{PySATL-expert}}}
+            \vspace{3pt}
+            \footnotesize
+            \begin{itemize}
+                \setlength{\itemsep}{3pt}
+                \item \textbf{14 семейств} вместо~8, по типу носителя:
+                \begin{itemize}
+                    \setlength{\itemsep}{1pt}
+                    \scriptsize
+                    \item $\mathbb{R}$ (4): \texttt{Normal}, \texttt{Student}, \texttt{Laplace}, \texttt{Hyperbolic}
+                    \item $\mathbb{R}_+$ (8): \texttt{Exponential}, \texttt{Weibull}, \texttt{ExpWeibull}, \texttt{Gamma}, \texttt{LogNormal}, \texttt{Pareto}, \texttt{LogLogistic}, \texttt{InverseGamma}
+                    \item ограниченные (2): \texttt{Uniform}, \texttt{Beta}
+                \end{itemize}
+                \item \textbf{381 активная статистика} (41~исключена из-за дубликатов и~нестабильности):
+                \begin{itemize}
+                    \setlength{\itemsep}{1pt}
+                    \scriptsize
+                    \item 174~универсальных EDF и~68~частотных (9~покрывают все~14 семейств)
+                    \item 139~специализированных критериев
+                \end{itemize}
+                \item Согласованы параметризации и~строгие границы носителей до вызова \texttt{fit}
+            \end{itemize}
         \end{column}
-        %\hspace{1cm}
-        \begin{column}[T]{.6\textwidth}
-            \vspace{-2em}
-            \includegraphics[width=1\textwidth]{figures/out3.pdf}
+        \begin{column}{0.46\textwidth}
+            {\small\textbf{Режимы параметров (\texttt{parameter\_mode})}}
+            \vspace{4pt}
+            \begin{center}
+            \scriptsize
+            \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.23\linewidth}>{\raggedright\arraybackslash}p{0.71\linewidth}@{}}
+                \toprule
+                Режим & Смысл проверки \\
+                \midrule
+                \texttt{family} & Проверка семейства без подстановки параметров (работает без \texttt{fit}) \\
+                \addlinespace[4pt]
+                \texttt{known} & Простая гипотеза с~явно заданными параметрами $H_0$ \\
+                \addlinespace[4pt]
+                \texttt{fitted} & Параметры оценены по текущей выборке (ММП) \\
+                \bottomrule
+            \end{tabular}
+            \end{center}
         \end{column}
     \end{columns}
 \end{frame}
 
-\begin{frame}
-    \frametitle{Доказательство корректности алгоритма}
-    {\small Формулировки утверждений. Идеи доказательств проговариваются устно.}
-    \begin{rutheorem}[Пифагора: геометрическая формулировка]
-        В прямоугольном треугольнике площадь квадрата, построенного на гипотенузе, равна сумме площадей квадратов, построенных на катетах.
-    \end{rutheorem}
+% =====================================================================
+% Слайд 7: Задача 2 — Пространство признаков и кодирование
+% =====================================================================
+\begin{frame}{Задача 2: Пространство признаков и кодирование}
+    \small
+    Полный вектор признаков состоит из \textbf{386~значений}: 5~описательных статистик выборки (\texttt{sample\_size}, \texttt{skew}, \texttt{kurtosis}, \texttt{relative\_iqr}, \texttt{entropy}) и~381~статистики критериев согласия.
 
-    \begin{rutheorem}[Пифагора: алгебраическая формулировка]
-        В прямоугольном треугольнике квадрат длины гипотенузы равен сумме квадратов длин катетов.
+    \vspace{5pt}
+    \begin{columns}[T]
+        \begin{column}{0.41\textwidth}
+            \textbf{Явные коды статусов}
+            \vspace{3pt}
+            \footnotesize
+            \begin{itemize}
+                \setlength{\itemsep}{4pt}
+                \item \texttt{0} (\texttt{ok})~--- статистика вычислена корректно
+                \item \texttt{1} (\texttt{inapplicable})~--- проверка неприменима (например, нарушен носитель)
+                \item \texttt{2} (\texttt{failed})~--- сбой вычисления или нечисловое значение
+            \end{itemize}
+            \vspace{4pt}
+            {\scriptsize
+            Разделение статусов позволяет моделям отличать информативный отсев по носителю от вычислительного сбоя.
+            }
+        \end{column}
+        \begin{column}{0.56\textwidth}
+            \textbf{Три препроцессора (\texttt{feature\_preprocessors.py})}
+            \vspace{3pt}
+            \scriptsize
+            \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.37\linewidth}>{\raggedright\arraybackslash}p{0.58\linewidth}@{}}
+                \toprule
+                Кодирование & Преобразование \\
+                \midrule
+                \texttt{raw} & Сырые статистики; замена $\pm\infty$, опциональное заполнение медианой по \texttt{train} \\
+                \addlinespace[4pt]
+                \texttt{empirical\_cdf} & Перевод в~$[0,1]$ через 1001-квантильную интерполяцию ЭФР по \texttt{train} \\
+                \addlinespace[4pt]
+                \texttt{robust\_scaled\_mask} & Масштабирование $(\text{median}, \text{IQR})$ + $\operatorname{arcsinh}$ + бинарные маски \texttt{is\_inapplicable}, \texttt{is\_failed} \\
+                \bottomrule
+            \end{tabular}
+        \end{column}
+    \end{columns}
 
-        То есть, если обозначить длину гипотенузы треугольника через $c$, а длины катетов
-        через $a$ и $b$, получим верное равенство: $a^2 + b^2 = c^2$.
-    \end{rutheorem}
-
-    \begin{rutheorem}[Обратная теорема Пифагора]
-        Для всякой тройки положительных чисел $a$, $b$ и $c$, такой, что $a^2 + b^2 = c^2$, существует прямоугольный треугольник с катетами $a$ и $b$ и гипотенузой $c$.
-    \end{rutheorem}
+    \vspace{6pt}
+    {\footnotesize
+    \textbf{Манифесты моделей:} JSON-манифесты фиксируют схему признаков, способ кодирования, температуру калибровки и~признак поддержки дообучения.
+    }
 \end{frame}
 
-\begin{frame}
-    \frametitle{Архитектура решения}
-    \begin{itemize}
-        \item В реализации интересны архитектура, библиотеки, инструменты
-        \item Не надо добавлять на слайд примеры кода
-        \item Текст в квадратиках должен быть читаемым (крупным, а не как тут)
-    \end{itemize}
+% =====================================================================
+% Слайд 8: Задача 2 — Воспроизводимый конвейер данных и экспериментов
+% =====================================================================
+\begin{frame}{Задача 2: Воспроизводимый конвейер данных и экспериментов}
     \begin{center}
-        \includegraphics[width=0.7\textwidth]{figures/Activ_SEL_Processing.pdf}
+    \begin{tikzpicture}[
+        node distance=0.25cm and 0.28cm,
+        box/.style={
+            rectangle, rounded corners=3pt, draw=black!75, fill=black!4,
+            align=center, font=\scriptsize, minimum height=0.92cm, inner sep=4pt
+        },
+        hl/.style={
+            box, draw=red!65!black, fill=red!6, line width=0.85pt
+        },
+        arr/.style={-{Stealth[length=2.0mm]}, thick, draw=black!75}
+    ]
+        \node[box] (grid) {\textbf{Сетка параметров}\\{\tiny 14 семейств + сдвиг}};
+        \node[box, right=of grid] (cfg) {\textbf{Конфигурации}\\{\tiny \texttt{generate\_experiment}}};
+        \node[box, right=of cfg] (exp) {\textbf{Генерация}\\{\tiny \texttt{pysatl-experiment}}};
+        \node[hl, right=of exp] (build) {\textbf{Датасет Parquet}\\{\tiny многопроцессная сборка}};
+        \node[hl, right=of build] (train) {\textbf{Эксперимент}\\{\tiny модели + калибровка}};
+
+        \draw[arr] (grid) -- (cfg);
+        \draw[arr] (cfg) -- (exp);
+        \draw[arr] (exp) -- (build);
+        \draw[arr] (build) -- (train);
+    \end{tikzpicture}
     \end{center}
-\end{frame}
 
-\begin{frame}[t]
-    \frametitle{Экспериментальное исследование}
-    Постановка эксперимента
+    \vspace{3pt}
+    \small
     \begin{itemize}
-        \item На каком наборе данных проводилось экспериментальное исследование, почему были выбраны именно эти данные
-        \item На каком оборудовании проводилось исследование
-        \item Какие решения были выбраны для сравнения и почему
+        \setlength{\itemsep}{4pt}
+        \item \textbf{Разбиение данных:} фиксированные \texttt{train}/\texttt{val}/\texttt{outer\_test} на 14~семействах с~настраиваемой сеткой объёмов выборки и~параметров (включая подвыборку $\mathrm{Uniform}(0,1)$)
+        \item \textbf{Проверка устойчивости к~сдвигу (\texttt{shift\_test}):} вынесенные за пределы обучения объёмы выборки и~смещённые диапазоны параметров формы для 4~семейств (\texttt{Student}, \texttt{Gamma}, \texttt{Weibull}, \texttt{Beta})
+        \item \textbf{Хранение и~производительность:} \texttt{build\_feature\_dataset.py} оптимизирован под многопроцессный запуск и~пишет матрицу признаков, коды статусов и~метаданные генерации в~\texttt{Parquet}
+        \item \textbf{Воспроизводимость:} в~датасете сохраняются \texttt{sample\_seed}, истинные параметры и~\texttt{generation\_run\_id}
     \end{itemize}
 \end{frame}
 
-\begin{frame}[t]
-    \frametitle{Результаты экспериментального исследования}
-    \begin{itemize}
-        \item Какие результаты показало экспериментальное исследование
-        \item Желательно привести графики, иллюстрирующие полученные результаты
-              \begin{itemize}
-                  \item У иллюстраций должны быть подписи, у графиков~--- легенда, подписи к осям, например:
-              \end{itemize}
-    \end{itemize}
-    \includegraphics[width=13cm]{figures/dist.png}
+% =====================================================================
+% Слайд 9: Подготовка к Задаче 3 — Протокол сравнения и модели
+% =====================================================================
+\begin{frame}{Подготовка к Задаче 3: протокол сравнения и модели}
+    \begin{columns}[T]
+        \begin{column}{0.49\textwidth}
+            \textbf{Исследуемые табличные модели}
+            \vspace{3pt}
+            \small
+            \begin{itemize}
+                \setlength{\itemsep}{3pt}
+                \item \texttt{flat\_rf}~--- случайный лес (плоская схема)
+                \item \texttt{hgb}~--- \texttt{HistGradientBoosting} (поддержка дообучения)
+                \item \texttt{catboost}~--- градиентный бустинг (поддержка дообучения)
+                \item \texttt{sgd\_logloss}~--- линейная модель с~лог-потерей (дообучаемая)
+                \item \texttt{mlp}~--- многослойный перцептрон (дообучаемый)
+            \end{itemize}
+            \vspace{4pt}
+            {\footnotesize
+            \textbf{Калибровка:} температурное масштабирование оценок на \texttt{val} по минимизации Log-Loss (дообучение~--- на известных классах).\\[2pt]
+            \textbf{Базовый ориентир:} прежний иерархический RF на сырых статистиках.
+            }
+        \end{column}
+        \begin{column}{0.48\textwidth}
+            \textbf{Протокол и~метрики оценки}
+            \vspace{3pt}
+            \small
+            \begin{itemize}
+                \setlength{\itemsep}{3pt}
+                \item \textbf{Ранжирование и~классификация:} Top-1, Top-3, Macro-F1, MRR, средний ранг истинного семейства
+                \item \textbf{Калибровка оценок:} Log-Loss, Brier Score, ECE до и~после температурного масштабирования
+                \item \textbf{Вычислительные затраты:} время обучения, время предсказания на \texttt{outer\_test} и~размер модели на диске
+                \item \textbf{Текущий статус:} скрипт \texttt{train\_tabular\_experiment.py} реализован и~покрыт тестами; финальный состав моделей и~масштабный запуск согласуются перед стартом Задачи~3
+            \end{itemize}
+        \end{column}
+    \end{columns}
 \end{frame}
 
-\begin{frame}
-    \frametitle{Результаты}
-    \begin{itemize}
-        \item Практически то же, что и на слайде с постановкой задачи, но в совершенной форме~--- что делал лично автор
-        \item Четкое отделение результатов своей работы (особенно для коллективных работ)
-        \item Формулировать глаголами совершенного вида в прошедшем времени (\enquote{сделано}, \enquote{получено})
-        \item Обсуждение (ограничения, валидность, альтернативы)
-        \item Не нужно слайдов типа \enquote{Все}, \enquote{Вопросы?}, \enquote{Спасибо за внимание}
-    \end{itemize}
-
-    \begin{itemize}
-        \item Если результаты были представлены на конференции и опубликованы, это желательно указать
-    \end{itemize}
+% =====================================================================
+% Слайд 10: План работы на весенний семестр
+% =====================================================================
+\begin{frame}{План работы на весенний семестр}
+    \small
+    \begin{enumerate}
+        \setlength{\itemsep}{6pt}
+        \item \textbf{Завершение Задачи~3 (обучение и~интеграция моделей):}
+        \begin{itemize}
+            \footnotesize
+            \item согласовать финальный набор моделей и~параметры сетки генерации, сформировать полный датасет на 14~семействах;
+            \item обучить модели на 3~вариантах кодирования признаков, настроить температурную калибровку и~интегрировать лучшие модели в~\texttt{PySATL-expert}.
+        \end{itemize}
+        \item \textbf{Задача~4 (дообучение и~переобучение):}
+        \begin{itemize}
+            \footnotesize
+            \item реализовать автоматизированный конвейер обновления моделей при добавлении новых семейств и~критериев в~\texttt{pysatl-criterion};
+            \item сравнить инкрементальное дообучение с~переобучением с~нуля по качеству и~времени.
+        \end{itemize}
+        \item \textbf{Задача~5 (исследование и~апробация):}
+        \begin{itemize}
+            \footnotesize
+            \item оценить отбор быстрых подмножеств критериев и~устойчивость к~сдвигу параметров (\texttt{shift\_test});
+            \item выполнить апробацию рекомендательной системы в~смежных модулях \texttt{pysatl-cpd} и~\texttt{pysatl-mpest}.
+        \end{itemize}
+    \end{enumerate}
 \end{frame}
 
-%\addtocounter{framenumber}{1}
-\appendix
-
-\begin{frame}
-    \frametitle{Дополнительный слайд}
-    Например, с огромной страшной формулой всего, которая нужна для пояснения деталей при ответе на частый вопрос
-
-    \begin{align*}
-        \MoveEqLeft \lim_{\bigtriangleup t \to 0^+}\int_{\bigtriangleup t}^{T} \! \int_{\Omega} \! D(t_1,x) \frac{\varphi(t_1-\bigtriangleup t,x)-\varphi(t_1,x)}{(-\bigtriangleup t)} \, \mathrm{d}x \, \mathrm{d}t_1 \\
-        &= \lim_{\bigtriangleup t \to 0^+} \int_{0}^{T} \! \int_{\Omega} \! D(t_1,x) \frac{\varphi(t_1-\bigtriangleup t,x)-\varphi(t_1,x)}{(-\bigtriangleup t)} \chi_{(\bigtriangleup t,T)}(t_1) \, \mathrm{d}x \, \mathrm{d}t_1 \\
-        &=\int_{0}^{T} \! \int_{\Omega} \! D(t_1,x) \frac{\partial \varphi}{\partial t_1} (t_1,x) \, \mathrm{d}x \, \mathrm{d}t_1
-    \end{align*}
-\end{frame}
-
-\begin{frame}
-    \frametitle{Второй дополнительный слайд}
+% =====================================================================
+% Слайд 11: Результаты (финальный слайд)
+% =====================================================================
+\begin{frame}{Результаты}
+    \small
     \begin{itemize}
-        \item Много дополнительных слайдов не надо: 1--2~вполне достаточно в большинстве случаев
-        \item Кроме формул здесь могут быть схемы, рисунки, таблицы и другие вспомогательные материалы
+        \setlength{\itemsep}{6pt}
+        \item \textbf{Выполнена Задача~1 (архитектура и~каталог):}
+        \begin{itemize}
+            \footnotesize
+            \item переработан конвейер \texttt{PySATL-expert}: статистический анализ отделён от метода рекомендаций, введены \texttt{ProcedureAdapter}, режимы \texttt{parameter\_mode} и~расширяемый контракт результатов;
+            \item интегрирована актуальная версия \texttt{pysatl-criterion}: поддержка расширена с~8 до~14 семейств и~381 активной статистики с~таксономией категорий и~проверкой носителей.
+        \end{itemize}
+        \item \textbf{Выполнена Задача~2 (признаки и~конвейер данных):}
+        \begin{itemize}
+            \footnotesize
+            \item реализованы коды статусов проверок, 3~препроцессора признаков (\texttt{raw}, \texttt{empirical\_cdf}, \texttt{robust\_scaled\_mask}) и~контракт плоских табличных моделей с~манифестами;
+            \item создан воспроизводимый многопроцессный конвейер генерации выборок (\texttt{pysatl-experiment}) и~сборки датасета в~\texttt{Parquet} с~выделенной выборкой со сдвигом параметров \texttt{shift\_test}.
+        \end{itemize}
+        \item \textbf{Верификация и~готовность к~Задаче~3:}
+        \begin{itemize}
+            \footnotesize
+            \item реализован скрипт обучения, калибровки и~оценки 5~табличных моделей;
+            \item кодовая база покрыта \textbf{354~автотестами}, проходит проверки \texttt{ruff} и~\texttt{mypy}, обновлена документация.
+        \end{itemize}
     \end{itemize}
-
 \end{frame}
 
 \end{document}

@@ -13,6 +13,9 @@
 *.pyg
 /vkr.pdf
 /talk.pdf
+/abstract.pdf
+/one_page_report.pdf
+/Крымцев-7-семестр-отчет.pdf
 *.dvi
 *.fls
 /.aspell*

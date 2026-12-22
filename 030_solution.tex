@@ -1,26 +1,224 @@
 % !TeX spellcheck = ru_RU
 % !TEX root = vkr.tex
-\section{Предварительные результаты первой задачи}
+\section{Развитие архитектуры \texttt{PySATL-expert}}
 \label{sec:solution}
 
-Первая задача --- развитие архитектуры настраиваемого анализа.
-На 25 октября локально адаптировано подключение нового интерфейса
-Criterion. Полный результат с параметрами, статистиками и статусами
-отделён от фиксированного вектора признаков модели. Дополнительные
-проверки задаются конфигурацией и передаются в отчёты без автоматического
-изменения входов выпущенной модели. Последний сохранённый прогон Expert
-содержит 308 прошедших тестов.
+\subsection{Двухслойная архитектура, контракты и границы применимости}
 
-Для дальнейшего расширения анализа в Criterion подготовлены генераторы
-и оценивание методом максимального правдоподобия для 14 семейств,
-контракт фиксированных и оценённых параметров и калибровочные профили.
-Для выбранных процедур численно исследовано повторное использование
-банков после преобразования данных; результаты относятся только
-к проверенным условиям. Общий путь банков в обычном API Expert
-ещё не подключён.
+В рамках Задачи~1 конвейер разделён на независимые слои \emph{статистического анализа} и
+\emph{метода рекомендаций} (рис.~\ref{fig:dataflow}). Оркестратор \texttt{DistributionPipeline}
+проверяет выборку ($n \ge 3$, конечность, непостоянство), считает характеристики выборки,
+отсеивает семейства по границам носителя, вызывает \texttt{fit} для допустимых кандидатов и
+формирует запись \texttt{AnalysisResult}, передаваемую в \texttt{RecommendationMethod}. Это
+позволяет включать дополнительные критерии в отчёт (\texttt{additional\_statistics},
+\texttt{ProcedureRequest}) без изменения схемы признаков модели (\texttt{required\_features}).
 
-Основные артефакты --- локальные изменения Expert и Criterion,
-конфигурация дополнительных проверок, тесты и сводки исследований.
-Новые изменения кода пока не опубликованы.
-Работа оказалась шире простой замены зависимости: потребовалось согласовать
-оценивание параметров, вычисление статистик и условия применимости банков.
+\begin{figure}[H]
+\vspace{6pt}
+\centering
+\resizebox{0.97\textwidth}{!}{%
+\begin{tikzpicture}[
+    node distance=0.20cm and 0.22cm,
+    box/.style={
+        rectangle, rounded corners=2.5pt, draw=black!75, fill=black!4,
+        align=center, font=\scriptsize, minimum height=0.72cm, inner sep=3.2pt
+    },
+    core/.style={box, draw=red!65!black, fill=red!6, line width=0.75pt},
+    arr/.style={-{Stealth[length=1.8mm]}, thick, draw=black!75}
+]
+    \node[box] (sample) {Выборка $x$\\{\tiny проверка}};
+    \node[box, right=of sample] (fit) {Носитель\\и \texttt{fit}};
+    \node[box, right=of fit] (proc) {Критерии и\\[-1pt]\texttt{ProcedureAdapter}};
+    \node[core, right=of proc] (ar) {\textbf{\texttt{AnalysisResult}}\\параметры, статистики, сбои};
+    \node[box, right=of ar] (method) {\texttt{RecommendationMethod}\\{\tiny препроцессор + модель}};
+    \node[core, right=of method] (rr) {\textbf{\texttt{RecommendationResult}}\\рейтинг, оценки, отчёт};
+
+    \draw[arr] (sample) -- (fit);
+    \draw[arr] (fit) -- (proc);
+    \draw[arr] (proc) -- (ar);
+    \draw[arr] (ar) -- (method);
+    \draw[arr] (method) -- (rr);
+\end{tikzpicture}%
+}
+\caption{Двухслойный поток данных в конвейере \texttt{PySATL-expert}}
+\label{fig:dataflow}
+\vspace{6pt}
+\end{figure}
+
+Контракты классов и протоколов приведены на рис.~\ref{fig:uml}. Класс \texttt{AbstractDistribution}
+задаёт носитель (\texttt{support}, \texttt{support\_inclusive}), \texttt{fit()}, \texttt{pdf()}/\texttt{cdf()}
+и канонизацию координат; он служит \emph{временным внутренним изолирующим слоем} до перехода на
+единые объекты распределений из \texttt{pysatl-core}. Протокол \texttt{ProcedureAdapter}
+изолирует внешние тесты (\texttt{CriterionAdapter} для статистик \texttt{pysatl-criterion},
+\texttt{ScipyShapiroAdapter} с порогом $n \le 5000$ для $p$-value). Стратегия \texttt{MLStrategy}
+верифицирует JSON-манифест до загрузки \texttt{joblib} и вызывает реализацию протокола
+\texttt{ExpertClassifier} (\texttt{HierarchicalExpertModel} или плоские модели). Контейнер
+\texttt{RecommendationResult} сохраняет \texttt{AnalysisResult} при сбоях, поддерживает
+бутстрэп-оценку устойчивости и объединяет API, CLI \texttt{pysatl-expert} и текстовые/PNG/PDF-отчёты.
+
+\begin{figure}[H]
+\vspace{6pt}
+\centering
+\resizebox{0.96\textwidth}{!}{%
+\begin{tikzpicture}[
+    umlclass/.style={
+        rectangle split, rectangle split parts=2,
+        draw=black!80, fill=black!3, rounded corners=2pt,
+        font=\scriptsize, align=left, inner sep=2.8pt, line width=0.55pt
+    },
+    umlproto/.style={umlclass, draw=red!65!black, fill=red!5, line width=0.7pt},
+    umldata/.style={umlclass, draw=blue!60!black, fill=blue!4, line width=0.7pt},
+    assoc/.style={-{Stealth[length=1.9mm]}, thick, draw=black!75},
+    aggr/.style={{Diamond[open, length=2.2mm, width=1.6mm]}-{Stealth[length=1.8mm]}, thick, draw=black!75},
+    dep/.style={-{Stealth[length=1.8mm]}, dashed, thick, draw=black!75},
+    impl/.style={-{Triangle[open, length=2.2mm, width=2.0mm]}, dashed, thick, draw=black!75},
+    lbl/.style={font=\tiny, text=black!75, fill=white, inner sep=1pt},
+    mult/.style={font=\tiny, text=black!70}
+]
+    \node[umlproto] (dist) at (-1.3, 5.2) {
+        \textbf{$\ll$ABC$\gg$ AbstractDistribution}
+        \nodepart{second}
+        \texttt{+ support: tuple[float, float]}\\
+        \texttt{+ fit(data), pdf(), cdf()}
+    };
+    \node[umlclass] (pipe) at (5.6, 5.2) {
+        \textbf{DistributionPipeline}
+        \nodepart{second}
+        \texttt{+ analyze\_catalog(data)}\\
+        \texttt{+ analyze\_procedures(), recommend()}
+    };
+    \node[umlproto] (padapt) at (12.8, 5.2) {
+        \textbf{$\ll$Protocol$\gg$ ProcedureAdapter}
+        \nodepart{second}
+        \texttt{+ evaluate(sample, request,}\\
+        \texttt{  *, allow\_calibration) -> ProcedureResult}
+    };
+
+    \node[umldata] (ares) at (-1.3, 3.3) {
+        \textbf{$\ll$dataclass$\gg$ AnalysisResult}
+        \nodepart{second}
+        \texttt{+ sample\_stats, parameters}\\
+        \texttt{+ procedure\_results, failures}
+    };
+    \node[umlproto] (rmeth) at (5.6, 3.3) {
+        \textbf{$\ll$Protocol$\gg$ RecommendationMethod}
+        \nodepart{second}
+        \texttt{+ required\_statistics: Sequence[str]}\\
+        \texttt{+ predict(sample, analysis)}
+    };
+    \node[umlclass] (cadapt) at (11.2, 3.3) {
+        \textbf{CriterionAdapter}
+        \nodepart{second}
+        \texttt{+ evaluate(...)}\\
+        {\tiny \texttt{pysatl\_criterion}}
+    };
+    \node[umlclass] (sadapt) at (14.4, 3.3) {
+        \textbf{ScipyShapiroAdapter}
+        \nodepart{second}
+        \texttt{+ evaluate(...)}\\
+        {\tiny \texttt{scipy.stats}}
+    };
+
+    \node[umldata] (rres) at (-1.3, 1.45) {
+        \textbf{$\ll$dataclass$\gg$ RecommendationResult}
+        \nodepart{second}
+        \texttt{+ analysis: AnalysisResult}\\
+        \texttt{+ prediction, error, diagnostics}
+    };
+    \node[umlclass] (mlstrat) at (5.6, 1.45) {
+        \textbf{MLStrategy}
+        \nodepart{second}
+        \texttt{+ required\_features: frozenset[str]}\\
+        \texttt{+ predict(sample, analysis)}
+    };
+    \node[umlproto] (eclf) at (12.8, 1.45) {
+        \textbf{$\ll$Protocol$\gg$ ExpertClassifier}
+        \nodepart{second}
+        \texttt{+ required\_features: frozenset[str]}\\
+        \texttt{+ predict\_proba(), partial\_fit()}
+    };
+
+    \node[umlclass] (hierm) at (12.8, -0.2) {
+        \textbf{HierarchicalExpertModel}
+        \nodepart{second}
+        \texttt{+ select\_features(), fit\_selected()}\\
+        \texttt{+ predict\_proba(), partial\_fit()}
+    };
+
+    \draw[assoc] (pipe.west) -- (dist.east) node[mult, near end, above=1pt] {1..*};
+    \draw[assoc] (pipe.east) -- (padapt.west) node[mult, pos=0.72, above=1pt] {0..*};
+    \draw[impl] (cadapt.north) -- ++(0, 0.26) -| ([xshift=-0.6cm]padapt.south);
+    \draw[impl] (sadapt.north) -- ++(0, 0.26) -| ([xshift=0.6cm]padapt.south);
+    \draw[dep] ([xshift=-1.0cm]pipe.south) -- ++(0, -0.28) -| (ares.north) node[lbl, pos=0.25] {$\ll$creates$\gg$};
+    \draw[assoc] (pipe.south) -- (rmeth.north) node[mult, near end, right=1pt] {0..1};
+    \draw[dep] (rmeth.west) -- (ares.east) node[lbl, midway, above=1pt] {$\ll$uses$\gg$};
+    \draw[impl] (mlstrat.north) -- (rmeth.south);
+    \draw[dep] (mlstrat.west) -- (rres.east) node[lbl, midway, above=1pt] {$\ll$returns$\gg$};
+    \draw[aggr] (mlstrat.east) -- (eclf.west) node[mult, near end, above=1pt] {1};
+    \draw[impl] (hierm.north) -- (eclf.south);
+\end{tikzpicture}%
+}
+\caption{UML-диаграмма классов и протоколов (\texttt{AbstractDistribution}~--- временный слой до \texttt{pysatl-core})}
+\label{fig:uml}
+\vspace{6pt}
+\end{figure}
+
+\textbf{Границы применимости.} Конвейер рассчитан на одномерные н.о.р.\ выборки. В
+\texttt{pysatl-cpd} он переиспользуется на стационарных сегментах между точками разладки, но
+автокоррелированные ряды требуют предварительной сегментации или выделения остатков. Для
+\texttt{pysatl-mpest} одномодальные тесты не описывают мультимодальную смесь как один класс:
+сохраняются слой \texttt{AnalysisResult} и расширяемое поле \texttt{RecommendationResult.prediction},
+тогда как метод рекомендаций потребует перехода к отбору набора Top-$k$ компонент или
+предварительному разделению мод до запуска EM-алгоритма и метода L-моментов.
+
+\subsection{Расширение каталога \texttt{pysatl-criterion} и режимы параметров}
+
+Каталог расширен с 8 до \textbf{14 непрерывных семейств}: 4 на $\mathbb{R}$, 8 на
+$\mathbb{R}_+ = (0, +\infty)$ с открытой границей $\mathrm{loc} = 0$ (и предупреждением при
+$\min(x)/\mathrm{IQR}(x) > 5$) и 2 ограниченных --- \texttt{Beta} на $(0, 1)$ и \texttt{Uniform}
+на $[a, b]$ (оценка $[\hat{a}, \hat{b}]$ с приведением к $[0, 1]$). Из 422 процедур
+\texttt{pysatl-criterion} включена \textbf{381~статистика} (табл.~\ref{tab:catalog}): 174~EDF,
+68~частотных и 139~специализированных; 9~универсальных критериев (\texttt{ks}, \texttt{ad},
+\texttt{cvm}, \texttt{kuiper}, \texttt{watson}, \texttt{chi2\_neyman}, \texttt{cressie\_read},
+\texttt{freeman\_tukey}, \texttt{modified\_log\_likelihood}) покрывают все 14~семейств.
+Исключена \textbf{41~процедура}: 23 из списка исключений (18 графовых и 5 ресурсоёмких), 1 на
+этапе проверки (\texttt{weibull\_\_cq*}), 14 численно неустойчивых на хвостах/больших $n$ и
+3 дубликата.
+
+\begin{table}[H]
+\centering
+\caption{Каталог 14 семейств распределений и фильтрация статистик \texttt{pysatl-criterion}}
+\label{tab:catalog}
+\scriptsize
+\setstretch{0.91}
+\setlength{\tabcolsep}{3.2pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.15\textwidth}>{\raggedright\arraybackslash}p{0.11\textwidth}rrrrr>{\raggedright\arraybackslash}p{0.35\textwidth}@{}}
+\toprule
+\textbf{Семейство} & \textbf{Носитель} & \textbf{EDF} & \textbf{Част.} & \textbf{Спец.} & \textbf{Акт.} & \textbf{Искл.} & \textbf{Причины исключения статистик} \\
+\midrule
+\texttt{Normal} & $\mathbb{R}$ & 13 & 5 & 30 & 48 & 12 & 6 графовых, \texttt{bhs}; хвосты/переполнение (\texttt{glb}, \texttt{zwa}, \texttt{zwc}, \texttt{sh}); дубликат \texttt{rj} \\
+\texttt{Laplace} & $\mathbb{R}$ & 13 & 5 & 20 & 38 & 0 & --- \\
+\texttt{Student} & $\mathbb{R}$ & 13 & 5 & 3 & 21 & 0 & --- \\
+\texttt{Hyperbolic} & $\mathbb{R}$ & 6 & 5 & 0 & 11 & 0 & --- \\
+\midrule
+\texttt{LogNormal} & $(0, +\infty)$ & 13 & 5 & 31 & 49 & 6 & \texttt{kl\_sup}; хвосты/переполнение (\texttt{glb}, \texttt{zwa}, \texttt{zwc}, \texttt{sh}); дубликат \texttt{rj} \\
+\texttt{Exponential} & $(0, +\infty)$ & 13 & 5 & 22 & 40 & 10 & 6 графовых, \texttt{ahs}, \texttt{hp}, \texttt{rs}; нестабильное отношение \texttt{ww} \\
+\texttt{Weibull} & $(0, +\infty)$ & 12 & 4 & 12 & 28 & 5 & взрыв экспоненты (\texttt{lt2}, \texttt{lt3}), переполнение \texttt{ls}, хвосты $\chi^2$, \texttt{cq*} \\
+\texttt{Gamma} & $(0, +\infty)$ & 13 & 5 & 4 & 22 & 6 & 6 графовых статистик близости \\
+\texttt{Pareto} & $(0, +\infty)$ & 13 & 5 & 3 & 21 & 0 & --- \\
+\texttt{LogLogistic} & $(0, +\infty)$ & 13 & 5 & 2 & 20 & 0 & --- \\
+\texttt{InverseGamma} & $(0, +\infty)$ & 13 & 5 & 1 & 19 & 0 & --- \\
+\texttt{ExpWeibull} & $(0, +\infty)$ & 13 & 5 & 0 & 18 & 0 & --- \\
+\midrule
+\texttt{Uniform} & $[a, b] \subset \mathbb{R}$ & 13 & 5 & 6 & 24 & 1 & дубликат \texttt{censored\_stein\_u} без цензурирования \\
+\texttt{Beta} & $(0, 1)$ & 13 & 4 & 5 & 22 & 1 & деление на ноль в пустых интервалах \texttt{chi2\_pearson} \\
+\midrule
+\textbf{Итого (14)} & & \textbf{174} & \textbf{68} & \textbf{139} & \textbf{381} & \textbf{41} & 422 процедуры обнаружено в \texttt{pysatl-criterion} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Согласованы параметризации оценок \texttt{fit} со схемами \texttt{pysatl-criterion} и введены три
+режима \texttt{parameter\_mode}: \texttt{family} (проверка семейства без подстановки параметров и
+без \texttt{fit}), \texttt{known} (простая гипотеза $H_0$) и \texttt{fitted} (оценка ММП по
+выборке с блокировкой некорректной табличной калибровки простой гипотезы).

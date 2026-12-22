@@ -1,0 +1,106 @@
+% !TEX TS-program = xelatex
+% !TeX spellcheck = ru_RU
+
+\documentclass[a4paper]{article}
+\usepackage[a4paper, top=10mm, bottom=10mm, left=12mm, right=12mm]{geometry}
+\usepackage{polyglossia}
+\setdefaultlanguage[babelshorthands=true]{russian}
+\setotherlanguage{english}
+\usepackage{fontspec}
+\setmainfont{FreeSerif}
+\newfontfamily{\russianfonttt}[Scale=0.7]{DejaVuSansMono}
+\usepackage[tiny, compact]{titlesec}
+\usepackage{titling}
+\setlength{\droptitle}{-1cm}
+\pretitle{\begin{center}\begin{bfseries}\Large}
+\posttitle{\par\end{bfseries}\end{center}}
+\preauthor{\begin{center}\normalsize}
+\postauthor{\par\end{center}\vspace{-1.8cm}}
+\usepackage[hyphens]{url}
+\usepackage[hidelinks]{hyperref}
+\usepackage{bookmark}
+\usepackage{csquotes}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb}
+\usepackage{enumitem}
+
+\emergencystretch=1.6em
+
+\title{Развитие рекомендательной системы PySATL-expert\\для распознавания вероятностных распределений}
+\author{Крымцев Евгений Сергеевич}
+\date{}
+
+\begin{document}
+
+\maketitle
+
+\begin{flushright}
+    Группа: \emph{23.Б09-мм}
+
+    Кафедра: \emph{системного программирования}
+
+    Научный руководитель: \emph{Гориховский В.~И.}
+
+    Консультант: \emph{ООО \enquote{Юниверс Дата}, старший разработчик, Миронов А.~В.}
+
+    Номер семестра практики: \emph{7}
+\end{flushright}
+
+\section{Постановка задачи}
+
+В~анализе данных часто требуется по одномерной выборке определить семейство вероятностного распределения. Классический перебор кандидатов дорог при массовой и~потоковой обработке из-за многократного оценивания параметров (\texttt{fit}). \textbf{Целью работы является} развитие рекомендательной системы \texttt{PySATL-expert} с~сокращением (а~для инвариантных проверок~--- исключением) оценки параметров, настраиваемым анализом, обучением, дообучением и~переобучением моделей при расширении каталога.
+
+Система применима в~задачах анализа сетевого трафика, промышленной телеметрии и~финансовых рисков, а~также для подзадач смежных модулей PySATL (\texttt{pysatl-cpd} и~\texttt{pysatl-mpest}).
+
+\section{Описание предлагаемого решения}
+
+Среди рассмотренных аналогов (\texttt{fitdistrplus}, \texttt{Phitter}, \texttt{SciPy}, классификация по KDE) ни один не совмещает сокращение оценки параметров, опору на расширяемый каталог критериев согласия и~обновление моделей при его росте. В~\texttt{PySATL-expert} реализовано:
+\begin{itemize}[nosep, topsep=2pt, itemsep=1.5pt]
+    \item \textbf{Архитектура и~каталог.} Анализ (\texttt{AnalysisResult}) отделён от метода рекомендаций (\texttt{RecommendationMethod}); введены протоколы \texttt{ProcedureAdapter}, \texttt{ExpertClassifier} и~временный слой \texttt{AbstractDistribution} (до \texttt{pysatl-core}). Каталог расширен с~8 до~14 семейств и~381 активной статистики из \texttt{pysatl-criterion} с~режимами \texttt{family}/\texttt{known}/\texttt{fitted}.
+    \item \textbf{Признаки и~кодирование.} Вектор из 386~признаков дополнен кодами статусов (\texttt{ok}, \texttt{inapplicable}, \texttt{failed}); реализованы три препроцессора (\texttt{raw}, \texttt{empirical\_cdf}, \texttt{robust\_scaled\_mask}) и~JSON-манифесты моделей.
+    \item \textbf{Конвейер данных.} Реализована воспроизводимая многоядерная сборка датасетов (\texttt{pysatl-experiment} $\to$ \texttt{Parquet}) со срезом сдвига параметров \texttt{shift\_test} и~скрипт сравнения пяти табличных моделей с~температурной калибровкой.
+\end{itemize}
+
+Прежний прототип поддерживал только один иерархический Random Forest на 8~семействах; архитектура, каталог и~конвейер данных переработаны заново. Использованы Python, NumPy, SciPy, scikit-learn, CatBoost, PyArrow, \texttt{pysatl-criterion}, \texttt{pysatl-experiment}, pytest, ruff и~mypy.
+
+\section{Проверка конвейера и архитектуры}
+
+Работоспособность нового конвейера проверена на синтетической выборке из $\mathcal{N}(\mu = 2{,}0,\, \sigma = 1{,}5)$ ($n = 500$, диапазон $[-1{,}85;\ 6{,}37]$). Из 14~семейств 9~(положительные и~\texttt{Beta}) отсечены по носителю до \texttt{fit}; для 5~допустимых вычислена 141 из~142 статистик (1~сбой квадратуры \texttt{student\_\_meintanis\_ecf} изолирован в~\texttt{failures}):
+
+\par\smallskip
+{\centering\small
+\begin{tabular}{@{}lclrr@{}}
+    \toprule
+    \textbf{Семейство} & \textbf{Статистики} & \textbf{Оценки параметров (\texttt{fit})} & \textbf{KS} & \textbf{AD} \\
+    \midrule
+    \texttt{Normal} & 48/48 & $\hat{\mu}=1{,}98,\ \hat{\sigma}=1{,}44$ & 0,0293 & 0,2736 \\
+    \texttt{Student} & 20/21 & $\hat{\nu}\gg 1,\ \hat{\mu}=1{,}98,\ \hat{\sigma}=1{,}44$ & 0,0293 & 0,2732 \\
+    \texttt{Hyperbolic} & 11/11 & $\hat{\alpha}=8{,}92,\ \hat{\beta}=3{,}00,\ \hat{\delta}=15{,}24,\ \hat{\mu}=-3{,}52$ & 0,0249 & 0,2821 \\
+    \texttt{Laplace} & 38/38 & $\hat{t}=2{,}00,\ \hat{s}=1{,}14$ & 0,0530 & 2,2341 \\
+    \texttt{Uniform} & 24/24 & $\hat{a}=-1{,}85,\ \hat{b}=6{,}37$ & 0,2157 & 46,7621 \\
+    \bottomrule
+\end{tabular}\par}
+\smallskip
+
+Одна выборка подтверждает корректность отсева, оценивания и~изоляции сбоев, но не позволяет судить о~точности моделей. Масштабное обучение и~сравнение моделей запланированы на весенний семестр.
+
+Код проверяется автоматически: 354~теста (\texttt{pytest}), статический анализ \texttt{ruff} и~\texttt{mypy}.
+
+\section{Заключение}
+
+В~ходе выполнения работы получены следующие результаты:
+\begin{itemize}[nosep, topsep=2pt, itemsep=1pt]
+    \item переработана архитектура \texttt{PySATL-expert} с~разделением анализа и~рекомендаций\footnote{Пуллреквест: \url{https://github.com/PySATL/pysatl-expert/pull/7} (дата обращения: 22.12.2026).};
+    \item каталог \texttt{pysatl-criterion} расширен с~8 до~14 семейств и~381 активной статистики;
+    \item реализованы 386~признаков со статусами, три препроцессора и~JSON-манифесты моделей;
+    \item построен воспроизводимый конвейер данных (\texttt{Parquet}) и~протокол сравнения моделей.
+\end{itemize}
+
+\smallskip
+Репозиторий: \url{https://github.com/PySATL/pysatl-expert} (ветка \nolinkurl{refactor/architecture}; ветка \nolinkurl{feat/tabular-models-and-dataset} готовится к~публикации).
+
+Материалы и~отчёты ВКР: \url{https://github.com/faux66/matmex-diploma-template}.
+
+Весной запланированы обучение и~калибровка моделей на полном датасете, автоматизированное дообучение и~переобучение, исследование отбора быстрых критериев и~устойчивости к~сдвигу параметров, а~также апробация в~смежных модулях PySATL.
+
+\end{document}

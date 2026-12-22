@@ -2,30 +2,44 @@
 % !BIB program = bibtex
 % !TeX spellcheck = ru_RU
 
-% About magic macros see also
-% https://tex.stackexchange.com/questions/78101/
+\makeatletter
+\AddToHook{package/minted/before}{%
+    \expandafter\def\csname opt@minted.sty\endcsname{newfloat}%
+    \expandafter\def\csname @raw@opt@minted.sty\endcsname{newfloat}%
+}
+\makeatother
 
-% По умолчанию используется шрифт 14 размера.
-% Если Вы не влезаете в лимит страниц и нужен 12-й шрифт,
-% то уберите опцию [14pt]
-\documentclass[14pt, russian]{matmex-diploma-custom}
+\documentclass[12pt, russian]{matmex-diploma-custom}
 
 \input{preamble.tex}
+\usepackage{array}
+\usetikzlibrary{arrows.meta}
+
+\setlist{topsep=3pt, itemsep=2pt, parsep=0pt, partopsep=0pt}
+\setlength{\intextsep}{7pt plus 2pt minus 2pt}
+\setlength{\textfloatsep}{9pt plus 2pt minus 2pt}
+\setlength{\abovedisplayskip}{6pt plus 2pt minus 2pt}
+\setlength{\belowdisplayskip}{6pt plus 2pt minus 2pt}
+\captionsetup{skip=4pt, font=small}
 
 \begin{document}
 \input{title.tex}
 \hypersetup{pageanchor=false}
 \maketitle
 \hypersetup{pageanchor=true}
-\input{005_annotation}
+
+{\setstretch{1.12}\tableofcontents}
+
+\input{000_intro}
 \input{010_task}
 \input{020_related}
 \input{030_solution}
 \input{040_experiment}
+\input{050_conclusion}
 
 \begingroup
 \small
-\setstretch{1.0}
+\setstretch{1.05}
 \setmonofont{CMU Typewriter Text}
 \interlinepenalty=10000
 \bibliographystyle{ugost2008ls}
